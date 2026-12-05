@@ -30,7 +30,7 @@ const ButtonDivide = struct {
 
 const ButtonReplace = struct {
     type: ButtonType = ButtonType.Replace,
-    value: u8,
+    digit: u8,
 };
 
 const ToOctal = struct {
@@ -60,12 +60,37 @@ fn parseButtons(gpa: std.mem.Allocator, buttons_string: []const u8) ![]const But
     var regexDisplay = try Regex.compile(gpa, "\\[(\\d)\\]");
     defer regexDisplay.deinit();
 
+    var regexMultiply = try Regex.compile(gpa, "\\[\\*(\\d+)\\]");
+    defer regexMultiply.deinit();
+
+    var regexDivide = try Regex.compile(gpa, "\\[\\/(\\d+)\\]");
+    defer regexDivide.deinit();
+
     while (button_iter.next()) |button_string| {
         if (try regexDisplay.find(button_string)) |match| {
-            const button_digit = match.captures[0];
-            std.debug.print("HMM {s}\n", .{button_digit});
+            var mut_match = match;
+            defer mut_match.deinit(gpa);
 
-            try button_list.append(gpa, Button{ .display = ButtonDisplay{ .digit = button_digit[0] } });
+            const button_capture = match.captures[0];
+            const button_digit = button_capture[0] - '0';
+
+            try button_list.append(gpa, Button{ .display = ButtonDisplay{ .digit = button_digit } });
+        } else if (try regexMultiply.find(button_string)) |match| {
+            var mut_match = match;
+            defer mut_match.deinit(gpa);
+
+            const button_capture = match.captures[0];
+            const button_value = try std.fmt.parseInt(i32, button_capture, 10);
+
+            try button_list.append(gpa, Button{ .multiply = ButtonMultiply{ .value = button_value } });
+        } else if (try regexDivide.find(button_string)) |match| {
+            var mut_match = match;
+            defer mut_match.deinit(gpa);
+
+            const button_capture = match.captures[0];
+            const button_value = try std.fmt.parseInt(i32, button_capture, 10);
+
+            try button_list.append(gpa, Button{ .divide = ButtonDivide{ .value = button_value } });
         }
     }
 
@@ -81,6 +106,12 @@ test "parseButtons reads all buttons" {
     try std.testing.expectEqualDeep(ButtonDisplay{
         .digit = 9,
     }, button[0].display);
-}
 
-test "basic add functionality" {}
+    try std.testing.expectEqualDeep(ButtonMultiply{
+        .value = 9,
+    }, button[1].multiply);
+
+    try std.testing.expectEqualDeep(ButtonDivide{
+        .value = 2,
+    }, button[2].divide);
+}
