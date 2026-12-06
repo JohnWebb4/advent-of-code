@@ -52,10 +52,64 @@ pub fn sumOfEveryNumberReachableByThreeButtons(gpa: std.mem.Allocator, buttons_s
     const buttons = try parseButtons(gpa, buttons_string);
     defer gpa.free(buttons);
 
-    var number_set: std.HashMap(i32, bool) = .init(gpa);
+    var number_set: std.AutoHashMap(i32, bool) = .init(gpa);
 
-    return 0;
+    for (buttons) |button_1| {
+        for (buttons) |button_2| {
+            for (buttons) |button_3| {
+                var value = 0;
+                value = press_button(value, button_1);
+                value = press_button(value, button_2);
+                value = press_button(value, button_3);
+
+                try number_set.put(value, true);
+            }
+        }
+    }
+
+    var sum_of_numbers: i32 = 0;
+    var number_set_iter = number_set.iterator();
+    while (number_set_iter.next()) |entry| {
+        sum_of_numbers += entry.key_ptr.*;
+    }
+
+    return sum_of_numbers;
 }
+
+fn press_button(value: i32, button: Button) i32 {
+    switch (button) {
+        .backspace => |n| press_backspace(value),
+        .display => |n| press_display(value, n.digit),
+        .divide => |n| press_divide(value, n.value),
+        .multiply => |n| press_multiply| press_multiply(value, n.value),
+        .replace => |n| press_replace| try press_replace(value, n.source_digit, n.target_digit),
+    }
+}
+
+fn press_backspace(value: i32) i32 {
+    return value / 10;
+}
+
+fn press_display(value: i32, digit: u8) i32 {
+    return (value * 10) + (digit - '0');
+}
+
+fn press_divide(value: i32, dividend: i32) i32 {
+    return value / dividend;
+}
+
+fn press_multiply(value: i32, factor: i32) i32 {
+    return value * factor;
+}
+
+fn press_replace(value: i32, source_digit: u8, target_digit: u9) !i32 {
+    var buf: [20]u8 = undefined;
+
+    const str = try std.mem.print(&buf, "{d}", .{value});
+
+    return std.fmt.parseInt(i32, str, 10);
+}
+
 
 fn parseButtons(gpa: std.mem.Allocator, buttons_string: []const u8) ![]const Button {
     var button_iter = std.mem.tokenizeAny(u8, buttons_string, " ");
