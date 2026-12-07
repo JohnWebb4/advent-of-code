@@ -42,7 +42,7 @@ const ButtonBackspace = struct {
     type: ButtonType = ButtonType.Backspace,
 };
 
-const Button = union { display: ButtonDisplay, multiply: ButtonMultiply, divide: ButtonDivide, replace: ButtonReplace, to_octal: ButtonToOctal, backspace: ButtonBackspace };
+const Button = union(enum) { display: ButtonDisplay, multiply: ButtonMultiply, divide: ButtonDivide, replace: ButtonReplace, to_octal: ButtonToOctal, backspace: ButtonBackspace };
 
 const SumOfEveryNumberReachableByThreeButtonsError = error{
     InvalidButton,
@@ -57,10 +57,10 @@ pub fn sumOfEveryNumberReachableByThreeButtons(gpa: std.mem.Allocator, buttons_s
     for (buttons) |button_1| {
         for (buttons) |button_2| {
             for (buttons) |button_3| {
-                var value = 0;
-                value = press_button(value, button_1);
-                value = press_button(value, button_2);
-                value = press_button(value, button_3);
+                var value: i32 = 0;
+                value = try press_button(value, button_1);
+                value = try press_button(value, button_2);
+                value = try press_button(value, button_3);
 
                 try number_set.put(value, true);
             }
@@ -76,18 +76,19 @@ pub fn sumOfEveryNumberReachableByThreeButtons(gpa: std.mem.Allocator, buttons_s
     return sum_of_numbers;
 }
 
-fn press_button(value: i32, button: Button) i32 {
-    switch (button) {
-        .backspace => |n| press_backspace(value),
+fn press_button(value: i32, button: Button) !i32 {
+    return switch (button) {
+        .backspace => press_backspace(value),
         .display => |n| press_display(value, n.digit),
         .divide => |n| press_divide(value, n.value),
-        .multiply => |n| press_multiply| press_multiply(value, n.value),
-        .replace => |n| press_replace| try press_replace(value, n.source_digit, n.target_digit),
-    }
+        .multiply => |n| press_multiply(value, n.value),
+        .replace => |n| try press_replace(value, n.source_digit, n.target_digit),
+        .to_octal => try press_to_octal(value),
+    };
 }
 
 fn press_backspace(value: i32) i32 {
-    return value / 10;
+    return @divFloor(value, 10);
 }
 
 fn press_display(value: i32, digit: u8) i32 {
@@ -95,21 +96,30 @@ fn press_display(value: i32, digit: u8) i32 {
 }
 
 fn press_divide(value: i32, dividend: i32) i32 {
-    return value / dividend;
+    return @divFloor(value, dividend);
 }
 
 fn press_multiply(value: i32, factor: i32) i32 {
     return value * factor;
 }
 
-fn press_replace(value: i32, source_digit: u8, target_digit: u9) !i32 {
+fn press_replace(value: i32, source_digit: u8, target_digit: u8) !i32 {
     var buf: [20]u8 = undefined;
 
     const str = try std.mem.print(&buf, "{d}", .{value});
 
+    std.debug.print("HMMM '{s}, {c} {c}\n'", .{ str, source_digit, target_digit });
+
     return std.fmt.parseInt(i32, str, 10);
 }
 
+fn press_to_octal(value: i32) !i32 {
+    var buf: [20]u8 = undefined;
+
+    const str = try std.mem.print(&buf, "{o}", .{value});
+
+    return std.fmt.parseInt(i32, str, 10);
+}
 
 fn parseButtons(gpa: std.mem.Allocator, buttons_string: []const u8) ![]const Button {
     var button_iter = std.mem.tokenizeAny(u8, buttons_string, " ");
@@ -141,7 +151,7 @@ fn parseButtons(gpa: std.mem.Allocator, buttons_string: []const u8) ![]const But
             defer mut_match.deinit(gpa);
 
             const button_capture = match.captures[0];
-            const button_digit = button_capture[0] - '0';
+            const button_digit = button_capture[0];
 
             try button_list.append(gpa, Button{ .display = ButtonDisplay{ .digit = button_digit } });
         } else if (try regex_multiply.find(button_string)) |match| {
